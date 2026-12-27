@@ -358,6 +358,28 @@ email, website and address. Quality reports the rounded percentage of six
 checks covering name, address, attribution, phone shape, email syntax and
 website shape. These checks cannot establish validity or consent.
 
+## Zillow prices and rents
+
+Open **Zillow settings** and tick **Turn on the Zillow section**. Choose:
+
+- how often to update, in hours or days. ScrapeDesk must be open. An update
+  missed while it was closed runs shortly after the next start.
+- after how many days old data is deleted, counted from the last time a row
+  was updated. 0 keeps everything.
+- what to collect: apartment values, home values or rents.
+- the places: whole states, single cities, or both. Leave both empty for the
+  whole country.
+
+The **Zillow** page then shows the saved table and follows each update without
+a reload. **Update now** does not wait for the timetable. If Zillow cannot be
+reached, the saved rows stay and ScrapeDesk tries again within an hour.
+**Search** on the same page looks at states, metro areas, counties and ZIP
+codes once, without saving the result to the table.
+
+The figures are monthly values for places. Individual listings are not
+included, and Zillow publishes new figures once a month. Untick the section to
+stop all contact with Zillow. Deletion of old data also pauses while it is off.
+
 ## More downloads
 
 - JSON Lines writes one object per line. XML and SQLite support other

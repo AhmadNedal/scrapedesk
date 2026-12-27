@@ -57,6 +57,21 @@ CREATE TABLE IF NOT EXISTS files (          -- data files the person uploaded (t
     sha256     TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS zillow_rows (    -- the saved Zillow table, see app/zillow_updates.py
+    metric                 TEXT NOT NULL,
+    region_id              TEXT NOT NULL,   -- Zillow's number for the city
+    region                 TEXT NOT NULL,
+    state                  TEXT NOT NULL,
+    metro                  TEXT NOT NULL,
+    county                 TEXT NOT NULL,
+    value                  INTEGER NOT NULL,
+    month                  TEXT NOT NULL,   -- the month the value is for, YYYY-MM
+    change_1_month_percent REAL,
+    change_1_year_percent  REAL,
+    size_rank              INTEGER,
+    updated_at             TEXT NOT NULL,   -- when it was last fetched; old rows are deleted by this
+    PRIMARY KEY (metric, region_id, month)
+);
 """
 
 

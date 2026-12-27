@@ -49,6 +49,20 @@ erDiagram
         TEXT sha256
         TEXT created_at
     }
+    zillow_rows {
+        TEXT metric PK
+        TEXT region_id PK
+        TEXT month PK
+        TEXT region
+        TEXT state
+        TEXT metro
+        TEXT county
+        INTEGER value
+        REAL change_1_month_percent
+        REAL change_1_year_percent
+        INTEGER size_rank
+        TEXT updated_at
+    }
     meta {
         TEXT key PK
         TEXT value
@@ -65,6 +79,10 @@ The Browser view of a run is not in the database either. It is one small JPEG pe
 each new picture replaces the last, a run that uses a saved sign-in session is never photographed, and the file is removed when
 the scraper is deleted. A restored database snapshot does not bring the pictures back (nothing depends on them), and the
 pictures are not part of any export or diagnostic report.
+
+`zillow_rows` is the saved Zillow table, one row per metric, city and month.
+Rows whose `updated_at` is older than the chosen number of days are deleted.
+Its settings and timetable are the meta keys `zillow-settings` and `zillow-state`.
 
 ## Constraints and retention
 

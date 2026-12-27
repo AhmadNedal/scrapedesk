@@ -31,6 +31,7 @@ async function generalPage() {
     h('section', { class: 'sheet step-body' }, h('h2', { text: 'Dataset defaults' }),
       h('div', { class: 'grid' }, choice('rows', 'Rows per page'), choice('format', 'Default download format')),
       notice, h('p', { class: 'hint', text: 'These preferences affect the Data tab. Use Theme in the top bar to change appearance.' })),
+    zillowSetting(),
     h('section', { class: 'sheet' }, h('h2', { text: 'Local installation' }),
       h('p', { text: 'ScrapeDesk ' + meta.version + ' · Credential storage: ' + meta.secret_store })));
 }

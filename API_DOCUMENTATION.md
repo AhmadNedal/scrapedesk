@@ -233,6 +233,26 @@ same endpoint. Supported providers are off, ollama, gemini, openai, claude
 and compatible. POST /ai/test?confirmed=true uses one real provider request
 with synthetic input. HTTP 429 indicates local quota exhaustion.
 
+## Zillow section
+
+PUT `/zillow/settings` changes only the values that are sent: `enabled`, `auto`,
+`every_hours`, `keep_days` (0 keeps everything), `metrics`, `states` and `cities`
+(objects with `id`, `name` and `state`). GET returns them all. While the section
+is off, every address below except options and status answers 409.
+
+| Address | Purpose |
+|---|---|
+| GET `/zillow/status` | Last and next update, the result, and whether one is running |
+| POST `/zillow/update` | Start an update now |
+| GET `/zillow/data` | 200 saved rows from `offset`; filters `metric`, `state`, `month`, `text`, `sort` |
+| GET `/zillow/data/export` | Every matching saved row in `format` |
+| GET `/zillow/cities` | Cities whose name contains `text`, for the given `metrics` |
+| GET `/zillow/options` | The metrics, levels and states |
+| POST `/zillow/search` | Read Zillow's file once: `metric`, `level`, `states`, `text`, `sort` |
+| GET `/zillow/export` | Every row of the same search in `format` |
+
+A download problem answers 502.
+
 ## Authorized workspaces
 
 GET /workspaces/business and /workspaces/property return target fields and

@@ -5,6 +5,10 @@ Details of what is finished and what is open are in `PROGRESS.md`.
 
 ## [Unreleased] - branch `feature/scrapedesk-v2`
 
+- The Zillow page is a saved table that updates by itself (`app/zillow_updates.py`). The new Zillow settings page sets how
+  often, when old data is deleted, what to collect, and the states and cities. The earlier page is now Search.
+- Optional Zillow section (`app/zillow.py`): apartment and home values, rents and homes for sale, filtered by US state, from
+  the CSV files Zillow Research publishes. Off by default; switched on and off in General settings.
 - Browser mode waits for data requests that are still running (`app/engine/settle.py`), also after each scroll and
   Load more click. It used to stop once the page was unchanged for 1.25 seconds, so a slow API gave no rows. One request
   is waited for at most 15 seconds and one page at most 30 in total; a stream or long poll cannot hold a run.

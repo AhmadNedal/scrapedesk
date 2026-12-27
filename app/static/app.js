@@ -1706,6 +1706,9 @@ const ROUTES = [
   [/^#\/runs$/, 'runs', runsPage],
   [/^#\/business$/, 'business', id => workspacePage(id, 'business')],
   [/^#\/property$/, 'property', id => workspacePage(id, 'property')],
+  [/^#\/zillow$/, 'zillow', zillowDataPage],
+  [/^#\/zillow\/search$/, 'zillow', zillowPage],
+  [/^#\/zillow\/settings$/, 'zillow-settings', zillowSettingsPage],
   [/^#\/sessions$/, 'sessions', sessionsPage],
   [/^#\/ai$/, 'ai', aiSettingsPage],
   [/^#\/proxy$/, 'proxy', proxySettingsPage],
@@ -1730,4 +1733,4 @@ function route() {
 }
 
 window.addEventListener('hashchange', route);
-api('/meta').then(data => { meta = data; }).catch(() => {}).finally(route);
+api('/meta').then(data => { meta = data; showZillowLink(); }).catch(() => {}).finally(route);

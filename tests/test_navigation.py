@@ -17,7 +17,7 @@ GROUPS = re.findall(r'<span class="nav-group">([^<]+)</span>', NAV)
 
 SECTIONS = ["Overview", "Guided setup", "Scrapers", "New scraper", "Workflow builder", "Visual selector", "API connectors",
             "Data imports", "Schedules", "Runs", "Datasets", "Logs", "Businesses", "Properties", "General settings",
-            "Browser sessions", "AI settings", "Proxy settings", "Documentation"]
+            "Browser sessions", "AI settings", "Proxy settings", "Zillow settings", "Documentation"]
 
 # Runs in the page: every visible control must have a name a screen reader can say.
 UNNAMED = """() => {

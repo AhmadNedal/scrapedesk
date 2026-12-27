@@ -11,6 +11,7 @@ import sqlite3
 import tempfile
 from contextlib import asynccontextmanager, closing, suppress
 from pathlib import Path
+from typing import Annotated, Literal
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
@@ -19,11 +20,11 @@ from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import ValidationError
+from pydantic import Field, ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from app import __version__, clean, compare, config, db, delivery, export, profiles, redact, vault, workspace
+from app import __version__, clean, compare, config, db, delivery, export, profiles, redact, vault, workspace, zillow, zillow_updates
 from app import diagnostics, explorer, itemquery
 from app.login import LoginWindow
 from app.demo.datafiles import router as demo_data_router
@@ -37,10 +38,27 @@ from app.files.limits import Limits
 from app.jobs import Dispatcher, FetchError, cache_token, fetch_page, inspect_file
 from app.models import AIRequest, DetectRequest, InspectRequest, PageSource, PickerRequest, ScraperConfig
 
+ZILLOW_PREVIEW_ROWS = 200
+
 log = logging.getLogger("scrapedesk")
 dispatcher = Dispatcher()
 login_window = LoginWindow()
 STATIC = Path(__file__).parent / "static"
+
+
+class ZillowExport(zillow.Search):
+    format: export.Format = "csv"
+
+
+class ZillowPage(zillow.Saved):
+    offset: int = Field(default=0, ge=0)
+
+
+class ZillowSavedExport(zillow.Saved):
+    format: export.Format = "csv"
+
+
+zillow_updater = zillow_updates.Updater()
 
 
 @asynccontextmanager
@@ -50,7 +68,9 @@ async def lifespan(app: FastAPI):
     store.leftovers()  # parts of uploads that never finished
     store.clear_cache()
     dispatcher.start()
+    zillow_updater.start()
     yield
+    zillow_updater.shutdown()
     login_window.cancel()
     dispatcher.shutdown()
 
@@ -225,6 +245,7 @@ def meta():
     except (ValueError, vault.VaultError):
         configured = False
     return {"version": __version__, "ai_enabled": ai.available(), "proxy_configured": configured,
+            "zillow_enabled": zillow.settings().enabled,
             "secret_store": vault.store_name(),  # where saved API keys are protected: os, file or none
             "limits": {"upload_mb": config.MAX_UPLOAD_MB, "import_rows": config.MAX_IMPORT_ROWS}}
 
@@ -531,6 +552,90 @@ def preview_file(settings: ScraperConfig) -> dict:
             kept.append(record)
     return {"count": len(kept), "previewed": len(answer["rows"]), "rows": kept[:10], "detail_preview_limit": 0,
             "file": {"kind": answer["kind"], "name": answer["source"]["name"], "notes": answer["notes"]}}
+
+
+@app.get("/api/zillow/settings")
+def zillow_settings():
+    return zillow.settings()
+
+
+@app.put("/api/zillow/settings")
+def save_zillow(changes: dict):
+    """Only the settings that are sent change, so the switch in General settings leaves the others alone."""
+    before = zillow.settings()
+    try:
+        after = zillow.Settings.model_validate({**before.model_dump(), **changes})
+    except ValidationError as error:
+        raise RequestValidationError([{**problem, "loc": ("body", *problem["loc"])} for problem in error.errors()]) from error
+    zillow.save(after)
+    zillow_updates.settings_changed(before, after)
+    return after
+
+
+@app.get("/api/zillow/options")
+def zillow_options():
+    return zillow.options()
+
+
+def require_zillow() -> None:
+    if not zillow.settings().enabled:
+        raise HTTPException(409, "The Zillow section is off. Turn it on in Zillow settings.")
+
+
+@app.get("/api/zillow/status")
+def zillow_status():
+    return zillow_updates.status(zillow_updater)
+
+
+@app.post("/api/zillow/update", status_code=202)
+def zillow_update_now():
+    require_zillow()
+    zillow_updater.ask()
+    return zillow_updates.status(zillow_updater)
+
+
+@app.get("/api/zillow/data")
+def zillow_saved(query: Annotated[ZillowPage, Query()]):
+    require_zillow()
+    return zillow_updates.saved_rows(query, ZILLOW_PREVIEW_ROWS, query.offset)
+
+
+@app.get("/api/zillow/data/export")
+def zillow_saved_export(query: Annotated[ZillowSavedExport, Query()]):
+    require_zillow()
+    found = zillow_updates.saved_rows(query)
+    return send_rows(f"zillow-{query.metric}-saved", found["rows"], found["columns"], query.format)
+
+
+@app.get("/api/zillow/cities")
+def zillow_cities(text: Annotated[str, Query(min_length=2, max_length=100)],
+                  metrics: Annotated[list[Literal["condo_value", "home_value", "rent"]], Query(min_length=1)]):
+    require_zillow()
+    try:
+        return zillow.find_cities(text.strip(), metrics)
+    except FileProblem as problem:
+        raise HTTPException(502, str(problem)) from problem
+
+
+def zillow_data(query: zillow.Search) -> dict:
+    require_zillow()
+    try:
+        return zillow.search(query)
+    except FileProblem as problem:
+        raise HTTPException(502, str(problem)) from problem
+
+
+@app.post("/api/zillow/search")
+def zillow_search(query: zillow.Search):
+    found = zillow_data(query)
+    return {**found, "total": len(found["rows"]), "rows": found["rows"][:ZILLOW_PREVIEW_ROWS]}
+
+
+@app.get("/api/zillow/export")
+def zillow_export(query: Annotated[ZillowExport, Query()]):
+    found = zillow_data(zillow.Search(**query.model_dump(exclude={"format"})))
+    name = "-".join(["zillow", query.metric, query.level.lower(), found["month"]])
+    return send_rows(name, found["rows"], found["columns"], query.format)
 
 
 @app.get("/api/proxy/settings")
@@ -1008,6 +1113,12 @@ def download(run, rows, columns, kind, suffix=""):
     name = re.sub(r"[^A-Za-z0-9_-]+", "-", run["config"]["name"]).strip("-") or "scraper"
     if suffix:
         name += "-" + suffix
+    secrets = vault.values_for(run["scraper_id"])
+    return send_rows(f"{name}-run{run['id']}", (redact.redact_data(row, extra=secrets) for row in rows), columns, kind)
+
+
+def send_rows(name, rows, columns, kind):
+    """Write rows to a private temporary file, send it, and delete it afterwards."""
     directory = tempfile.TemporaryDirectory(prefix="scrapedesk-export-")
 
     class Download(FileResponse):
@@ -1019,9 +1130,8 @@ def download(run, rows, columns, kind, suffix=""):
 
     try:
         path = Path(directory.name) / f"data.{kind}"
-        secrets = vault.values_for(run["scraper_id"])
-        export.write_file(path, (redact.redact_data(row, extra=secrets) for row in rows), columns, kind)
-        return Download(path, filename=f"{name}-run{run['id']}.{kind}", media_type=export.MEDIA[kind],
+        export.write_file(path, rows, columns, kind)
+        return Download(path, filename=f"{name}.{kind}", media_type=export.MEDIA[kind],
                         headers={"Cache-Control": "no-store"})
     except BaseException:
         directory.cleanup()

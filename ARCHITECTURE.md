@@ -77,6 +77,8 @@ the run (exploring, cleaning, exporting, comparing) does not care where the rows
 
 | File | Responsibility |
 |------|----------------|
+| `app/zillow.py` | The optional Zillow section: Zillow Research's published CSV files, filtered by US state |
+| `app/zillow_updates.py` | The saved Zillow table: updates on a timetable, chosen places, deletion of old rows |
 | `app/explorer.py`, `app/itemquery.py` | The dataset view: search, filter, sort, completeness |
 | `app/export.py` | CSV, Excel, JSON, JSON Lines, XML and SQLite, written in one pass |
 | `app/compare.py` | What changed between two runs: new, gone, changed |
