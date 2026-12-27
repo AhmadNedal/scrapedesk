@@ -191,6 +191,7 @@ def normalise_path(raw: str) -> str:
 
 # ---------------------------------------------------------------- which addresses are public
 
+PLACEHOLDER_NET = ipaddress.IPv4Network("198.18.0.0/15")  # benchmarking range, used as "fake IP" by VPN programs
 NAT64 = ipaddress.IPv6Network("64:ff9b::/96")  # how IPv6-only networks reach IPv4 websites
 
 
@@ -344,9 +345,12 @@ class Target:
 
 def blocked_address(host: str, ip: IPAddress, kind: str, *, is_name: bool) -> BlockedDestination:
     subject = f"{host} points at {kind} ({ip})" if is_name else f"{host} is {kind}"
+    # Clash, Surge and similar tools answer every lookup with an address from this range.
+    hint = (" A VPN or proxy program on this computer is probably answering name lookups with placeholder addresses. "
+            "Turn off its \"fake IP\" DNS mode, or close it, and try again.") if is_name and ip in PLACEHOLDER_NET else ""
     return BlockedDestination(
         "address", f"{subject}, not a public website. ScrapeDesk only loads public web addresses, "
-                   "so a page can't send it to your computer or your network.", host)
+                   f"so a page can't send it to your computer or your network.{hint}", host)
 
 
 def _internal_name(host: str) -> bool:

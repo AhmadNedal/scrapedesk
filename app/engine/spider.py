@@ -14,7 +14,7 @@ from scrapy_playwright.page import PageMethod
 
 from app import config, db, netguard, processes, profiles, redact, tls, vault
 from app.engine.browsercap import check_session
-from app.engine import button_pages, details, guard, proxy, rendered, snapshot, workflow
+from app.engine import button_pages, details, guard, proxy, rendered, settle, snapshot, workflow
 from app.engine.extract import (NOT_FOUND, extract_rows_with_links, find_next_url,
                                 increment_page, is_xpath, looks_like_challenge)
 
@@ -52,21 +52,24 @@ PAGE_HELPERS = rendered.ROOTS + """
 """
 
 # Runs inside the browser page: wait for content to settle, then scroll or click "load more".
+# Returns how many times the button was clicked. `settled` skips the first wait (see app/engine/settle.py).
 PAGE_SCRIPT = """
-async ({waitFor, scrolls, loadMore, clicks}) => {
+async ({waitFor, scrolls, loadMore, clicks, settled}) => {
 """ + PAGE_HELPERS + """
   if (waitFor) for (let i = 0; i < 50 && !find(waitFor); i++) await sleep(200);
-  await settle();
+  if (!settled) await settle();
   for (let i = 0; i < scrolls; i++) {
     window.scrollTo(0, document.body.scrollHeight);
     await settle();
   }
-  for (let i = 0; loadMore && i < clicks; i++) {
+  let clicked = 0;
+  for (; loadMore && clicked < clicks; clicked++) {
     const button = find(loadMore);
     if (!button || button.disabled || button.offsetParent === null || unavailable(button)) break;
     button.click();
     await settle();
   }
+  return clicked;
 }
 """
 
@@ -82,8 +85,9 @@ async ({waitFor}) => {
 """
 
 
-# Every browser page is watched for responses bigger than MAX_RESPONSE_MB (HTTPS included): app/engine/browsercap.py
-WATCH_PAGE = "app.engine.browsercap.attach"
+# Every browser page is watched for responses bigger than MAX_RESPONSE_MB (HTTPS included, app/engine/browsercap.py)
+# and for data requests that are still running (app/engine/settle.py).
+WATCH_PAGE = "app.engine.settle.attach"
 
 
 def browser_wait_target(selector: str) -> str:
@@ -284,7 +288,7 @@ class ListingSpider(BaseSpider):
             meta["playwright"] = True
             meta["playwright_page_init_callback"] = WATCH_PAGE
             meta["playwright_page_goto_kwargs"] = {"wait_until": "domcontentloaded"}
-            meta["playwright_page_methods"] = [PageMethod("evaluate", PAGE_SCRIPT, {
+            meta["playwright_page_methods"] = [PageMethod(settle.load, PAGE_SCRIPT, {
                 "waitFor": browser_wait_target(self.wait_for),
                 "scrolls": self.source.scroll_times,
                 "loadMore": "" if self.fetch_only else load_more,
@@ -324,7 +328,7 @@ class ListingSpider(BaseSpider):
             meta["playwright"] = True
             meta["playwright_page_init_callback"] = WATCH_PAGE
             meta["playwright_page_goto_kwargs"] = {"wait_until": "domcontentloaded"}
-            meta["playwright_page_methods"] = [PageMethod("evaluate", DETAIL_PAGE_SCRIPT, {
+            meta["playwright_page_methods"] = [PageMethod(settle.load, DETAIL_PAGE_SCRIPT, {
                 "waitFor": browser_wait_target(wait_for),
             })]
             if self.source.profile_id:

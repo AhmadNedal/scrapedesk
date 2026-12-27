@@ -16,7 +16,7 @@ from parsel import Selector
 
 from app.engine import api_extract
 from app.engine.detect import detect
-from app.engine.extract import has_empty_component, looks_js_rendered, looks_like_challenge
+from app.engine.extract import has_empty_component, has_empty_container, looks_js_rendered, looks_like_challenge
 
 FILE_EXTENSIONS = (".csv", ".tsv", ".xlsx", ".xls", ".xml", ".zip", ".pdf")
 FILE_CONTENT_TYPES = (
@@ -136,6 +136,9 @@ def decide(status: int, content_type: str, url: str, html: str) -> SmartDecision
 
     if hint:
         return hint
+    if has_empty_container(html):
+        return SmartDecision("browser", "A plain fetch found no repeating list, and the page has an empty area that a "
+                             "script may fill in - switching to Browser mode.", "js_rendered")
     return SmartDecision("http", "No repeating list, table or JavaScript shell was found with a fast, plain-HTTP "
                          "fetch. Browser mode is unlikely to find more - check the page, or write selectors "
                          "yourself below.", "empty")

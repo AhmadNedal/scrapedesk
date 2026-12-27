@@ -282,10 +282,14 @@ def find_next_url(html: str, url: str, next_selector: str = "") -> str:
 
 # Text that only bot-check pages contain.
 CHALLENGE_MARKERS = (
-    "cf-challenge", "cf_chl_", "px-captcha", "captcha-delivery.com", "<title>just a moment", "verify you are human",
+    "cf-challenge", "cf_chl_", "px-captcha", "<title>just a moment",
 )
+# Bot-check pages contain these too, but so do normal pages: a comment form, an article, a protection script.
+WEAK_CHALLENGE_MARKERS = ("captcha-delivery.com", "verify you are human")
 # CAPTCHA widgets also sit in ordinary contact forms.
 CAPTCHA_WIDGETS = ("g-recaptcha", "h-captcha")
+WALL_TEXT_LENGTH = 400  # a page with this much text is more than a bot check
+CONTENT_LINKS = 5  # and so is a page with this many links outside its menus
 
 
 def looks_like_challenge(html: str) -> bool:
@@ -297,10 +301,14 @@ def looks_like_challenge(html: str) -> bool:
     lowered = html.lower()
     if any(marker in lowered for marker in CHALLENGE_MARKERS):
         return True
-    if any(widget in lowered for widget in CAPTCHA_WIDGETS):
-        # Treat it as a wall only if the page holds little besides the widget.
+    widget = any(name in lowered for name in CAPTCHA_WIDGETS)
+    if widget or any(marker in lowered for marker in WEAK_CHALLENGE_MARKERS):
+        # Treat it as a wall only if the page holds little besides the check.
         body = Selector(text=html).css("body")
-        return not body or len(visible_text(body[0].root)) < 400
+        if body and len(visible_text(body[0].root)) >= WALL_TEXT_LENGTH:
+            return False
+        return widget or len(body.xpath(
+            ".//a[@href][not(ancestor::nav or ancestor::header or ancestor::footer)]")) < CONTENT_LINKS
     return False
 
 
@@ -319,6 +327,26 @@ def has_empty_component(html: str) -> bool:
         for el in body[0].root.iter()))
 
 
+# Where frameworks draw the page. Content there after a plain fetch means the server already rendered it.
+APP_ROOTS = "#root, #app, #__next, #__nuxt, #___gatsby, app-root, main, [role=main]"
+PLACEHOLDER_LENGTH = 40  # "Loading, please wait..." and the like
+CONTAINER_TAGS = "self::div or self::section or self::ul or self::ol or self::tbody"
+
+
+def has_empty_app_root(html: str) -> bool:
+    """True if the page has a script and the element a framework draws into holds nothing, or a loading message."""
+    return "<script" in html.lower() and any(
+        len(visible_text(node.root)) < PLACEHOLDER_LENGTH and not node.css("img, form, iframe, video")
+        for node in Selector(text=html).css(APP_ROOTS))
+
+
+def has_empty_container(html: str) -> bool:
+    """True if the page has a script and an empty element with an id, which a script may fill in. A weaker sign than
+    an empty app root (pop-ups look the same), so it only counts when nothing else explains the page."""
+    return "<script" in html.lower() and bool(Selector(text=html).xpath(
+        f"//body//*[{CONTAINER_TAGS}][@id][not(*)][not(normalize-space())]"))
+
+
 def looks_js_rendered(html: str) -> bool:
     """True if a plain HTTP fetch probably won't see this page's real content -
     an (almost) empty shell that a JavaScript framework fills in client-side.
@@ -328,7 +356,7 @@ def looks_js_rendered(html: str) -> bool:
     lowered = html.lower()
     body = Selector(text=html).css("body")
     text_length = len(visible_text(body[0].root)) if body else 0
-    if has_empty_component(html):
+    if has_empty_component(html) or has_empty_app_root(html):
         return True
     if text_length >= 200:
         return False

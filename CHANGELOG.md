@@ -5,6 +5,13 @@ Details of what is finished and what is open are in `PROGRESS.md`.
 
 ## [Unreleased] - branch `feature/scrapedesk-v2`
 
+- Browser mode waits for data requests that are still running (`app/engine/settle.py`), also after each scroll and
+  Load more click. It used to stop once the page was unchanged for 1.25 seconds, so a slow API gave no rows. One request
+  is waited for at most 15 seconds and one page at most 30 in total; a stream or long poll cannot hold a run.
+- Smart Mode recognises a page whose content area is empty even when its header or menu holds a lot of text.
+- "Verify you are human" in a footer, or a protection vendor's script, no longer makes a page with real content count as
+  a bot check. Real bot checks still stop the run.
+- An address answered by a VPN program's placeholder DNS (198.18.0.0/15) is still refused, and the message says why.
 - Pages built from web components (open Shadow DOM, nested several levels) now work in Browser mode. The
   cause was not a timeout: `page.content()` stops at the first shadow root, so the snapshot that detection,
   Smart Mode, the visual sample, previews, Load more, deep scraping and the column selectors all read had no

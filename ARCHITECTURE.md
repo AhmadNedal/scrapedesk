@@ -66,6 +66,7 @@ the run (exploring, cleaning, exporting, comparing) does not care where the rows
 | `app/engine/smart.py` | Smart Mode: looks at a page once, chooses the engine and says why |
 | `app/engine/api_spider.py`, `api_extract.py`, `apirequest.py` | JSON / API mode: the request, the repeating list in the reply, how the next page is asked for |
 | `app/engine/workflow.py`, `button_pages.py` | Bounded browser steps before extraction; pages reached by a Next button |
+| `app/engine/settle.py` | Waits for data requests that a browser page is still running, within fixed limits |
 | `app/engine/details.py` | Opening each item's own page and merging its fields into the row |
 | `app/engine/ratelimit.py`, `proxy.py` | What to do on "too many requests"; telling proxy problems from website problems |
 | `app/engine/picker.py`, `snapshot.py`, `meter.py` | The visual column picker; the Browser view picture; per-run counters |
